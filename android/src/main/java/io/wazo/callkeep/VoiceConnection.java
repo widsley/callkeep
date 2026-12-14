@@ -246,6 +246,23 @@ public class VoiceConnection extends Connection {
         Log.d(TAG, "onReject executed");
     }
 
+    /**
+     * The default dialer may reject with Call#reject(int) (Android 10+). The framework default is
+     * empty, so end the call the same way as onReject().
+     */
+    @Override
+    public void onReject(int rejectReason) {
+        Log.d(TAG, "onReject with reason: " + rejectReason);
+        onReject();
+    }
+
+    /** A reject with a reply message also ends the call the same way as onReject(). */
+    @Override
+    public void onReject(String replyMessage) {
+        Log.d(TAG, "onReject with a reply message");
+        onReject();
+    }
+
     public void onStarted() {
         setCurrent();
         Log.d(TAG, "onStarted executed");
