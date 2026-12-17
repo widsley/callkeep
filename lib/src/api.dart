@@ -219,6 +219,14 @@ class FlutterCallkeep extends EventManager {
   Future<void> endCall(String uuid) async => await _channel
       .invokeMethod<void>('endCall', <String, dynamic>{'uuid': uuid});
 
+  /// iOS only: whether the calls the provider ends from now on are kept in
+  /// the system's Recents.
+  Future<void> setIncludesCallsInRecents(bool include) async =>
+      await _channel.invokeMethod<void>(
+        'setIncludesCallsInRecents',
+        <String, dynamic>{'include': include},
+      );
+
   Future<void> endAllCalls() async =>
       await _channel.invokeMethod<void>('endAllCalls', <String, dynamic>{});
 

@@ -220,6 +220,9 @@ static NSObject<CallKeepPushDelegate>* _delegate;
     } else if ([@"endCall" isEqualToString:method]) {
         [self endCall:argsMap[@"uuid"]];
         result(nil);
+    } else if ([@"setIncludesCallsInRecents" isEqualToString:method]) {
+        [self setIncludesCallsInRecents:[argsMap[@"include"] boolValue]];
+        result(nil);
     } else if ([@"endAllCalls" isEqualToString:method]) {
         [self endAllCalls];
         result(nil);
@@ -872,6 +875,19 @@ static NSObject<CallKeepPushDelegate>* _delegate;
         _handleType = CXHandleTypeGeneric;
     }
     return _handleType;
+}
+
+// Whether the calls this provider ends from now on are kept in the system's Recents.
+// iOS reads the setting when each call ends, so an app can keep a call it replaces out of Recents.
+- (void)setIncludesCallsInRecents:(BOOL)include
+{
+    CXProvider *provider = self.callKeepProvider;
+    if (provider == nil || ![provider respondsToSelector:@selector(setConfiguration:)]) {
+        return;
+    }
+    CXProviderConfiguration *configuration = [provider.configuration copy];
+    configuration.includesCallsInRecents = include;
+    provider.configuration = configuration;
 }
 
 + (CXProviderConfiguration *)getProviderConfiguration:(NSDictionary*)settings
