@@ -163,10 +163,12 @@ class FlutterCallkeep extends EventManager {
     }
   }
 
+  /// [keepOutOfRecents] (iOS only) leaves the call out of the system's Recents.
   Future<void> reportEndCallWithUUID({
     required String uuid,
     required int reason,
     bool notify = true,
+    bool keepOutOfRecents = false,
   }) async {
     return await _channel.invokeMethod<void>(
       'reportEndCallWithUUID',
@@ -174,6 +176,7 @@ class FlutterCallkeep extends EventManager {
         'uuid': uuid,
         'reason': reason,
         'notify': notify,
+        'keepOutOfRecents': keepOutOfRecents,
       },
     );
   }

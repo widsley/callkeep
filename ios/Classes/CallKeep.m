@@ -164,6 +164,10 @@ static CXCall * _Nullable CKUnendedCall(CXCallObserver *observer, NSUUID *uuid) 
 static CXProvider* sharedProvider;
 static NSDictionary *settings;
 static NSObject<CallKeepPushDelegate>* _delegate;
+// Calls ended out of Recents whose Recents entry iOS may still be writing.
+static NSInteger _callsEndingOutOfRecents = 0;
+// iOS writes a call to Recents shortly after it ends, reading includesCallsInRecents then.
+static const NSTimeInterval kRecentsWriteDelay = 2.0;
 
 - (instancetype)init
 {
@@ -227,7 +231,11 @@ static NSObject<CallKeepPushDelegate>* _delegate;
         [self setOnHold:argsMap[@"uuid"] shouldHold:[argsMap[@"hold"] boolValue]];
         result(nil);
     } else if ([@ "reportEndCallWithUUID" isEqualToString:method]) {
-        [self reportEndCallWithUUID:argsMap[@"uuid"] reason:[argsMap[@"reason"] intValue]];
+        if ([argsMap[@"keepOutOfRecents"] boolValue]) {
+            [self reportEndCallOutOfRecents:argsMap[@"uuid"] reason:[argsMap[@"reason"] intValue]];
+        } else {
+            [self reportEndCallWithUUID:argsMap[@"uuid"] reason:[argsMap[@"reason"] intValue]];
+        }
         result(nil);
     } else if ([@"setMutedCall" isEqualToString:method]) {
         [self setMutedCall:argsMap[@"uuid"] muted:[argsMap[@"muted"] boolValue]];
@@ -622,6 +630,36 @@ static NSObject<CallKeepPushDelegate>* _delegate;
     [CallKeep endCallWithUUID: uuidString reason:reason];
 }
 
+// Ends a call and keeps it out of the system's Recents. The setting is restored once iOS
+// has written the call, with the app kept running until then.
+-(void) reportEndCallOutOfRecents:(NSString *)uuidString reason:(int)reason
+{
+    _callsEndingOutOfRecents++;
+    [self setIncludesCallsInRecents:NO];
+    [CallKeep endCallWithUUID:uuidString reason:reason];
+
+    __block BOOL restored = NO;
+    __block UIBackgroundTaskIdentifier task = UIBackgroundTaskInvalid;
+    void (^restore)(void) = ^{
+        if (restored) {
+            return;
+        }
+        restored = YES;
+        _callsEndingOutOfRecents--;
+        if (_callsEndingOutOfRecents == 0) {
+            [self setIncludesCallsInRecents:YES];
+        }
+        if (task != UIBackgroundTaskInvalid) {
+            [[UIApplication sharedApplication] endBackgroundTask:task];
+            task = UIBackgroundTaskInvalid;
+        }
+    };
+    task = [[UIApplication sharedApplication] beginBackgroundTaskWithName:@"CallKeepRecents"
+                                                        expirationHandler:restore];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRecentsWriteDelay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), restore);
+}
+
 -(void) updateDisplay:(NSString *)uuidString callerName:(NSString *)callerName uri:(NSString *)uri
 {
 #ifdef DEBUG
@@ -872,6 +910,19 @@ static NSObject<CallKeepPushDelegate>* _delegate;
         _handleType = CXHandleTypeGeneric;
     }
     return _handleType;
+}
+
+// Whether the calls this provider ends from now on are kept in the system's Recents.
+// iOS reads the setting when each call ends, so an app can keep a call it replaces out of Recents.
+- (void)setIncludesCallsInRecents:(BOOL)include
+{
+    CXProvider *provider = self.callKeepProvider;
+    if (provider == nil || ![provider respondsToSelector:@selector(setConfiguration:)]) {
+        return;
+    }
+    CXProviderConfiguration *configuration = [provider.configuration copy];
+    configuration.includesCallsInRecents = include;
+    provider.configuration = configuration;
 }
 
 + (CXProviderConfiguration *)getProviderConfiguration:(NSDictionary*)settings
